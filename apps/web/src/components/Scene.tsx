@@ -1,62 +1,116 @@
+import { useEffect, useState } from 'react';
+import { MoonStar, Sun, Sunrise, Sunset } from 'lucide-react';
 import { TIER_ICONS } from '../icons';
 
+type Bucket = 'amanecer' | 'dia' | 'atardecer' | 'noche';
+
+const BUCKETS: Record<Bucket, { label: string; img: string }> = {
+  amanecer: { label: 'Amanecer', img: '/scene/amanecer.jpg' },
+  dia: { label: 'Día', img: '/scene/dia.jpg' },
+  atardecer: { label: 'Atardecer', img: '/scene/atardecer.jpg' },
+  noche: { label: 'Noche', img: '/scene/noche.jpg' },
+};
+
+function bucketFor(hour: number): Bucket {
+  if (hour >= 5 && hour < 8) return 'amanecer';
+  if (hour >= 8 && hour < 17) return 'dia';
+  if (hour >= 17 && hour < 20) return 'atardecer';
+  return 'noche';
+}
+
+/** Hora de pruebas: ?hora=21 — sin el parámetro se usa la hora local real. */
+function currentHour(): number {
+  const q = new URLSearchParams(window.location.search).get('hora');
+  if (q !== null) {
+    const h = Number(q);
+    if (Number.isFinite(h)) return Math.min(23, Math.max(0, Math.floor(h)));
+  }
+  return new Date().getHours();
+}
+
+function currentMinutes(): number {
+  const q = new URLSearchParams(window.location.search).get('hora');
+  if (q !== null) return currentHour() * 60;
+  const d = new Date();
+  return d.getHours() * 60 + d.getMinutes();
+}
+
 /**
- * Escena principal: ilustración SVG propia (atardecer, skyline, mar,
- * palmeras, carretera). Sin emojis ni assets externos.
- * El distintivo flotante muestra el estatus actual del jugador.
+ * Posición del sol/luna en un arco: t=0 sale por la izquierda,
+ * t=1 se pone por la derecha. Devuelve {left%, top%} sobre la escena.
+ */
+function arcPosition(t: number): { left: string; top: string } {
+  const x = 8 + 84 * t;
+  const y = 64 - 42 * Math.sin(Math.PI * t);
+  return { left: `${x}%`, top: `${y}%` };
+}
+
+/**
+ * Escena principal: ilustraciones reales (skyline, mar, palmeras,
+ * carretera) que cambian según la hora local del usuario, con el sol
+ * o la luna recorriendo un arco sobre la ciudad. Sin emojis.
+ * El descapotable sigue cruzando la calle y el distintivo flotante
+ * muestra el estatus actual del jugador.
  */
 export default function Scene({ tier }: { tier: string }) {
   const TierIcon = TIER_ICONS[tier] ?? TIER_ICONS['Buscavidas'];
+  const [, setTick] = useState(0);
+  // Re-render periódico para que el sol/luna avance con la hora real.
+  useEffect(() => {
+    const id = setInterval(() => setTick((n) => n + 1), 30_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const minutes = currentMinutes();
+  const hour = Math.floor(minutes / 60);
+  const bucket = bucketFor(hour);
+  // La hora que se muestra es la efectiva (real o ?hora= de pruebas).
+  const timeLabel = `${String(hour).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+  // Sol: amanece 5:00, se pone 20:00. Luna: sale 20:00, se pone 5:00.
+  const isDay = minutes >= 5 * 60 && minutes < 20 * 60;
+  const dayT = isDay ? (minutes - 5 * 60) / (15 * 60) : 0;
+  const nightMinutes = minutes >= 20 * 60 ? minutes - 20 * 60 : minutes + 4 * 60;
+  const nightT = isDay ? 0 : nightMinutes / (9 * 60);
+  const astro = arcPosition(isDay ? dayT : nightT);
+  const AstroIcon = bucket === 'amanecer' ? Sunrise : bucket === 'dia' ? Sun : bucket === 'atardecer' ? Sunset : MoonStar;
+
   return (
-    <div className="relative mx-3 mt-1 overflow-hidden rounded-[20px] border border-white/10">
-      <svg viewBox="0 0 400 190" className="block h-auto w-full" preserveAspectRatio="xMidYMid slice" aria-label="Ciudad de Vice al atardecer">
-        <defs>
-          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#7c3aed" /><stop offset=".45" stopColor="#db2777" />
-            <stop offset=".75" stopColor="#f97316" /><stop offset="1" stopColor="#fbbf24" />
-          </linearGradient>
-          <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#f59e0b" /><stop offset="1" stopColor="#0e7490" />
-          </linearGradient>
-        </defs>
-        <rect width="400" height="190" fill="url(#sky)" />
-        <circle cx="200" cy="118" r="34" fill="#fde68a">
-          <animate attributeName="r" values="33;36;33" dur="4s" repeatCount="indefinite" />
-        </circle>
-        <circle cx="200" cy="118" r="52" fill="#fde68a" opacity=".22">
-          <animate attributeName="opacity" values=".16;.3;.16" dur="4s" repeatCount="indefinite" />
-        </circle>
-        <g fill="#2a1650">
-          <rect x="8" y="58" width="26" height="72" /><rect x="40" y="38" width="20" height="92" />
-          <rect x="66" y="70" width="30" height="60" /><rect x="300" y="46" width="22" height="84" />
-          <rect x="328" y="66" width="28" height="64" /><rect x="362" y="34" width="20" height="96" />
-        </g>
-        <g fill="#fbbf24">
-          <rect x="14" y="66" width="4" height="5"><animate attributeName="opacity" values="1;.3;1" dur="3s" repeatCount="indefinite" /></rect>
-          <rect x="24" y="84" width="4" height="5" /><rect x="46" y="50" width="4" height="5" />
-          <rect x="52" y="96" width="4" height="5"><animate attributeName="opacity" values=".3;1;.3" dur="2.4s" repeatCount="indefinite" /></rect>
-          <rect x="74" y="80" width="4" height="5" /><rect x="308" y="58" width="4" height="5" />
-          <rect x="336" y="78" width="4" height="5"><animate attributeName="opacity" values="1;.4;1" dur="2.8s" repeatCount="indefinite" /></rect>
-          <rect x="368" y="48" width="4" height="5" /><rect x="346" y="102" width="4" height="5" />
-        </g>
-        <rect y="128" width="400" height="34" fill="url(#sea)" />
-        <g stroke="#fde68a" strokeWidth="2" opacity=".55" strokeLinecap="round">
-          <line x1="150" y1="138" x2="250" y2="138"><animate attributeName="opacity" values=".6;.2;.6" dur="3s" repeatCount="indefinite" /></line>
-          <line x1="176" y1="150" x2="228" y2="150"><animate attributeName="opacity" values=".2;.6;.2" dur="3.4s" repeatCount="indefinite" /></line>
-        </g>
-        <rect y="162" width="400" height="28" fill="#1e1040" />
-        <line x1="0" y1="176" x2="400" y2="176" stroke="#fbbf24" strokeWidth="2" strokeDasharray="18 14" opacity=".7" />
-        <g className="anim-sway">
-          <path d="M52 162 q3 -34 14 -44 M52 162 q-14 -22 -26 -26 M52 162 q16 -18 30 -20" stroke="#14532d" strokeWidth="5" fill="none" strokeLinecap="round" />
-          <path d="M52 118 q-20 -12 -34 -4 M52 118 q0 -20 12 -28 M52 118 q20 -10 32 2 M52 118 q-8 -18 -24 -22" stroke="#16a34a" strokeWidth="6" fill="none" strokeLinecap="round" />
-          <rect x="49" y="140" width="6" height="24" fill="#78350f" />
-        </g>
-        <g className="anim-sway2">
-          <path d="M352 162 q3 -30 12 -38 M352 162 q-12 -18 -22 -22" stroke="#14532d" strokeWidth="5" fill="none" strokeLinecap="round" />
-          <path d="M352 124 q-18 -10 -30 -2 M352 124 q2 -18 12 -24 M352 124 q18 -8 28 4" stroke="#16a34a" strokeWidth="6" fill="none" strokeLinecap="round" />
-          <rect x="349" y="142" width="6" height="22" fill="#78350f" />
-        </g>
-      </svg>
+    <div className="relative mx-3 mt-1 aspect-[16/9] overflow-hidden rounded-[20px] border border-white/10">
+      {/* Ilustraciones por franja horaria, con fundido al cambiar */}
+      {(Object.keys(BUCKETS) as Bucket[]).map((b) => (
+        <img
+          key={b}
+          src={BUCKETS[b].img}
+          alt={b === bucket ? `Ciudad de Vice — ${BUCKETS[b].label}` : ''}
+          aria-hidden={b !== bucket}
+          className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ${
+            b === bucket ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      ))}
+      {/* Sol de día / luna de noche, recorriendo el arco según la hora */}
+      <div
+        className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-1000"
+        style={{ left: astro.left, top: astro.top }}
+      >
+        {isDay ? (
+          <>
+            <div className="h-10 w-10 rounded-full bg-amber-200 opacity-25 blur-md sm:h-14 sm:w-14" />
+            <div className="absolute inset-0 m-auto h-7 w-7 rounded-full bg-amber-200 shadow-[0_0_30px_8px_rgba(253,230,138,.55)] sm:h-9 sm:w-9" />
+          </>
+        ) : (
+          <>
+            <div className="h-9 w-9 rounded-full bg-slate-200 opacity-25 blur-md sm:h-12 sm:w-12" />
+            <div className="absolute inset-0 m-auto h-6 w-6 rounded-full bg-slate-100 shadow-[0_0_26px_8px_rgba(226,232,240,.4)] sm:h-8 sm:w-8" />
+          </>
+        )}
+      </div>
+      {/* Chip con la franja y la hora local */}
+      <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-sm">
+        <AstroIcon size={14} />
+        {BUCKETS[bucket].label} · {timeLabel}
+      </div>
       {/* Descapotable cruzando la calle (SVG en línea, animado por CSS) */}
       <svg viewBox="0 0 60 26" className="anim-drive absolute bottom-[6%] w-[15%]" aria-hidden="true">
         <path d="M2 12 q10 -8 22 -8 l14 0 q12 1 18 8 l2 4 -58 0 z" fill="#ff5da2" />

@@ -17,7 +17,9 @@ vice-empire/
     │                       # negocios/ciclos (devengo en servidor), ledger append-only,
     │                       # misiones/puzzle, bolsa con spread, wallet QvaPay + cripto.
     └── web/                # React + Vite + Tailwind. Sin emojis: iconos Lucide y
-                            # la escena de la ciudad es una ilustración SVG propia.
+                            # escena con ilustraciones reales (public/scene/) que
+                            # cambia según la hora local: amanecer, día, atardecer
+                            # y noche, con el sol/luna recorriendo un arco.
 ```
 
 ## Ejecutar todo con Docker

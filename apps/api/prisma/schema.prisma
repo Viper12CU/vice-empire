@@ -1,0 +1,134 @@
+// Vice Empire — esquema de base de datos (PostgreSQL)
+// Dinero real en enteros: saldo retirable en milli ($0.001), depósitos en centavos.
+// El efectivo del juego es BigInt: crece sin techo y nunca es deuda.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id         String   @id @default(cuid())
+  telegramId BigInt   @unique
+  username   String?
+  firstName  String?
+  createdAt  DateTime @default(now())
+  player     Player?
+}
+
+model Player {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id])
+  cash             BigInt   @default(100)
+  pendingCash      BigInt   @default(0)
+  earnedMilli      Int      @default(0)
+  earnedTodayMilli Int      @default(0)
+  depositCents     Int      @default(0)
+  plan             String   @default("free")
+  influence        Int      @default(0)
+  seasonPts        Int      @default(0)
+  lastSettleAt     DateTime @default(now())
+  // Contadores diarios (misiones y topes)
+  countersDay      DateTime @default(now())
+  collectsToday    Int      @default(0)
+  buysToday        Int      @default(0)
+  puzzleToday      Boolean  @default(false)
+  missionsClaimed  String[] @default([])
+  adsToday         Int      @default(0)
+  referredById     String?
+  createdAt        DateTime @default(now())
+
+  businesses  BusinessOwnership[]
+  luxuries    LuxuryOwnership[]
+  shares      ShareHolding[]
+  ledger      LedgerEntry[]
+  deposits    Deposit[]
+  withdrawals Withdrawal[]
+}
+
+model BusinessOwnership {
+  id         String @id @default(cuid())
+  playerId   String
+  player     Player @relation(fields: [playerId], references: [id])
+  businessId String
+  owned      Int    @default(0)
+  invested   BigInt @default(0)
+
+  @@unique([playerId, businessId])
+}
+
+model LuxuryOwnership {
+  id       String @id @default(cuid())
+  playerId String
+  player   Player @relation(fields: [playerId], references: [id])
+  luxuryId String
+
+  @@unique([playerId, luxuryId])
+}
+
+model ShareHolding {
+  id       String @id @default(cuid())
+  playerId String
+  player   Player @relation(fields: [playerId], references: [id])
+  symbol   String
+  shares   Float  @default(0)
+
+  @@unique([playerId, symbol])
+}
+
+model StockPrice {
+  symbol    String   @id
+  price     Float
+  updatedAt DateTime @updatedAt
+}
+
+model LedgerEntry {
+  id             String   @id @default(cuid())
+  playerId       String
+  player         Player   @relation(fields: [playerId], references: [id])
+  kind           String   // CASH_IN | CASH_OUT | EARN_IN | EARN_OUT | DEPOSIT_IN | DEPOSIT_OUT
+  currency       String   // CASH | EARNED | DEPOSIT
+  amount         BigInt
+  ref            String?
+  idempotencyKey String?  @unique
+  createdAt      DateTime @default(now())
+
+  @@index([playerId, createdAt])
+}
+
+model Deposit {
+  id          String    @id @default(cuid())
+  playerId    String
+  player      Player    @relation(fields: [playerId], references: [id])
+  rail        String    // CRYPTO | QVAPAY
+  asset       String    // USDT | TON | GRAM | USD
+  amountCents Int
+  status      String    @default("PENDING") // PENDING | CONFIRMED | FAILED
+  externalId  String?   @unique
+  payUrl      String?
+  createdAt   DateTime  @default(now())
+  confirmedAt DateTime?
+}
+
+model Withdrawal {
+  id          String   @id @default(cuid())
+  playerId    String
+  player      Player   @relation(fields: [playerId], references: [id])
+  rail        String   // CRYPTO | QVAPAY
+  amountCents Int
+  destination String
+  status      String   @default("REQUESTED") // REQUESTED | APPROVED | PAID | REJECTED
+  createdAt   DateTime @default(now())
+}
+
+model Referral {
+  id               String   @id @default(cuid())
+  referrerPlayerId String
+  referredPlayerId String   @unique
+  createdAt        DateTime @default(now())
+  rewardedD7       Boolean  @default(false)
+}

@@ -1,0 +1,24 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body { background: #150829; color: #f5f0ff; }
+
+@keyframes sway { 0%,100% { transform: rotate(-1.6deg) } 50% { transform: rotate(1.6deg) } }
+@keyframes drive { 0% { left: -14% } 88% { left: 103% } 100% { left: 103% } }
+@keyframes bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-5px) } }
+@keyframes pulseGlow { 0%,100% { transform: scale(1) } 50% { transform: scale(1.025) } }
+@keyframes popIn { 0% { transform: scale(.88); opacity: 0 } 100% { transform: scale(1); opacity: 1 } }
+@keyframes coinFly { from { transform: translate(0,0) scale(1); opacity: 1 } to { transform: translate(var(--dx), -120px) scale(.5); opacity: 0 } }
+@keyframes toastIn { from { transform: translate(-50%, 16px); opacity: 0 } to { transform: translate(-50%, 0); opacity: 1 } }
+
+.anim-sway { transform-origin: bottom center; animation: sway 5s ease-in-out infinite; }
+.anim-sway2 { transform-origin: bottom center; animation: sway 6.5s ease-in-out infinite reverse; }
+.anim-drive { animation: drive 11s linear infinite; }
+.anim-bob { animation: bob 2.6s ease-in-out infinite; }
+.anim-pulse-glow { animation: pulseGlow 1.6s ease-in-out infinite; }
+.anim-pop { animation: popIn .28s ease; }
+.anim-toast { animation: toastIn .22s ease; }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }

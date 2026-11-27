@@ -1,0 +1,16 @@
+{
+  "name": "vice-empire",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vice Empire — idle de vida de millonario (Mini App de Telegram + web). Monorepo: API NestJS + Prisma/PostgreSQL, frontend React+Vite.",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "build:config": "npm run build -w @vice-empire/game-config",
+    "build:api": "npm run build -w apps/api",
+    "build:web": "npm run build -w apps/web",
+    "build": "npm run build:config && npm run build:api && npm run build:web",
+    "dev:api": "npm run start:dev -w apps/api",
+    "dev:web": "npm run dev -w apps/web"
+  },
+  "engines": { "node": ">=20" }
+}

@@ -76,7 +76,7 @@ export default function Scene({ tier }: { tier: string }) {
   const AstroIcon = bucket === 'amanecer' ? Sunrise : bucket === 'dia' ? Sun : bucket === 'atardecer' ? Sunset : MoonStar;
 
   return (
-    <div className="relative mx-3 mt-1 aspect-[16/9] overflow-hidden rounded-[20px] border border-white/10">
+    <div className="relative mx-3 mt-1 aspect-[16/9] overflow-hidden rounded-[20px] border border-white/10 lg:mx-0 lg:mt-0 lg:aspect-[21/9]">
       {/* Ilustraciones por franja horaria, con fundido al cambiar */}
       {(Object.keys(BUCKETS) as Bucket[]).map((b) => (
         <img

@@ -49,14 +49,15 @@ export default function Missions({ onState, notify }: {
   const heights = [46, 64, 54];
 
   return (
-    <div className="px-3 pb-2 pt-3.5">
+    <div className="px-3 pb-2 pt-3.5 lg:flex lg:flex-col lg:px-0">
       <h3 className="mb-2.5 flex items-baseline justify-between text-[15px] font-bold">
         Misiones diarias <span className="text-[11px] font-normal text-mut">el saldo con rombo es USDT real</span>
       </h3>
+      <div className="lg:order-2 lg:grid lg:grid-cols-2 lg:gap-2">
       {missions.map((m) => {
         const ready = !m.claimed && m.progress >= m.goal;
         return (
-          <div key={m.key} className="mb-2 flex items-center gap-3 rounded-2xl border border-white/10 bg-card p-3">
+          <div key={m.key} className="mb-2 flex items-center gap-3 rounded-2xl border border-white/10 bg-card p-3 lg:mb-0">
             <div className="flex-1">
               <b className="text-[13.5px]">{m.title}</b>
               <small className="block text-[11.5px] text-mut">{fmtN(m.cashReward)} + ${(m.earnMilli / 1000).toFixed(3)} real</small>
@@ -73,8 +74,9 @@ export default function Missions({ onState, notify }: {
           </div>
         );
       })}
+      </div>
 
-      <div className="mb-2 rounded-2xl border border-white/10 bg-card p-3">
+      <div className="mb-2 rounded-2xl border border-white/10 bg-card p-3 lg:order-1">
         <b className="text-[13.5px]">Puzzle · ¿Cuántas palmeras hay hoy en Ocean Drive?</b>
         <div className="mt-2.5 grid grid-cols-3 gap-2">
           {options.map((o) => (
@@ -89,12 +91,12 @@ export default function Missions({ onState, notify }: {
         </div>
       </div>
 
-      <h3 className="mb-2.5 mt-4 flex items-baseline justify-between text-[15px] font-bold">
+      <h3 className="mb-2.5 mt-4 flex items-baseline justify-between text-[15px] font-bold lg:order-3">
         <span className="flex items-center gap-1.5"><Trophy size={16} className="text-gold" /> Liga de Magnates</span>
         <span className="text-[11px] font-normal text-mut">premios $5-12 al cierre de temporada</span>
       </h3>
       {top3.length === 3 && (
-        <div className="mb-3 flex items-end justify-center gap-2.5">
+        <div className="mb-3 flex items-end justify-center gap-2.5 lg:order-4">
           {podiumOrder.map((r, i) => (
             <div key={r.rank} className="w-[86px] text-center">
               <div className="flex justify-center"><Trophy size={r.rank === 1 ? 30 : 22} className={r.rank === 1 ? 'text-gold' : 'text-mut'} /></div>
@@ -106,13 +108,15 @@ export default function Missions({ onState, notify }: {
           ))}
         </div>
       )}
+      <div className="lg:order-5 lg:grid lg:grid-cols-2 lg:gap-1.5">
       {rest.map((r) => (
-        <div key={r.rank} className={`mb-1.5 flex items-center gap-2.5 rounded-[13px] border px-3 py-2 text-[13px] ${r.me ? 'border-gold/60 bg-[#33185f]' : 'border-white/10 bg-card'}`}>
+        <div key={r.rank} className={`mb-1.5 flex items-center gap-2.5 rounded-[13px] border px-3 py-2 text-[13px] lg:mb-0 ${r.me ? 'border-gold/60 bg-[#33185f]' : 'border-white/10 bg-card'}`}>
           <span className="w-[22px] text-center font-black text-mut">{r.rank}</span>
           <span className="flex-1 font-semibold">{r.name}{r.me ? ' (tú)' : ''}</span>
           <span className="font-black text-gold">{r.pts} pts</span>
         </div>
       ))}
+      </div>
       <span className="hidden">{MISSION_ICONS.collects}</span>
     </div>
   );

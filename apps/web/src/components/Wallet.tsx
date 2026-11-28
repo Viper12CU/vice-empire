@@ -55,7 +55,8 @@ export default function Wallet({ state, onState, notify }: {
   };
 
   return (
-    <div className="px-3 pb-2 pt-3.5">
+    <div className="px-3 pb-2 pt-3.5 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-5 lg:px-0">
+     <div className="min-w-0">
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-2xl border border-white/10 bg-card p-3">
           <div className="text-[10px] uppercase tracking-wide text-mut">Retirable (USDT)</div>
@@ -120,10 +121,13 @@ export default function Wallet({ state, onState, notify }: {
       <button onClick={() => void doWithdraw()} className="w-full rounded-[13px] bg-gradient-to-r from-neon to-[#ff8a5c] py-3 text-[15px] font-extrabold text-[#2b0215]">
         Solicitar retiro
       </button>
+     </div>
 
-      {(txs.deposits.length > 0 || txs.withdrawals.length > 0) && (
+     {/* Columna derecha en escritorio: historial de movimientos */}
+     <div className="min-w-0">
+      {(txs.deposits.length > 0 || txs.withdrawals.length > 0) ? (
         <>
-          <h3 className="mb-2 mt-4 text-[15px] font-bold">Movimientos</h3>
+          <h3 className="mb-2 mt-4 text-[15px] font-bold lg:mt-0">Movimientos</h3>
           {[...txs.deposits.map((t) => ({ ...t, label: `Depósito ${t.rail} ${t.asset ?? ''}` })),
             ...txs.withdrawals.map((t) => ({ ...t, label: `Retiro ${t.rail}` }))].map((t) => (
             <div key={t.id} className="mb-1.5 flex items-center justify-between rounded-xl border border-white/10 bg-card px-3 py-2 text-xs">
@@ -133,7 +137,13 @@ export default function Wallet({ state, onState, notify }: {
             </div>
           ))}
         </>
+      ) : (
+        <div className="mt-4 hidden rounded-2xl border border-white/10 bg-card p-4 text-sm text-mut lg:mt-0 lg:block">
+          <b className="text-white">Movimientos</b>
+          <p className="mt-1">Todavía no hay depósitos ni retiros. Cuando los haya, aparecerán aquí con su estado.</p>
+        </div>
       )}
+     </div>
     </div>
   );
 }

@@ -17,10 +17,11 @@ export default function Businesses({ state, onBuy, busy }: {
   }, []);
 
   return (
-    <div className="px-3 pb-2 pt-3.5">
+    <div className="px-3 pb-2 pt-3.5 lg:px-0">
       <h3 className="mb-2.5 flex items-baseline justify-between text-[15px] font-bold">
         Negocios <span className="text-[11px] font-normal text-mut">hito ×2 a los 25 / 50 / 100 / 200</span>
       </h3>
+      <div className="lg:grid lg:grid-cols-2 lg:gap-2.5">
       {state.businesses.map((b) => {
         const def = BUSINESSES.find((d) => d.id === b.id)!;
         const Icon = BUSINESS_ICONS[b.id];
@@ -28,7 +29,7 @@ export default function Businesses({ state, onBuy, busy }: {
         const cyclePct = b.owned > 0 ? ((now / 1000) % def.cycleSec) / def.cycleSec * 100 : 0;
         const nm = nextMilestone(b.owned);
         return (
-          <div key={b.id} className="mb-2.5 flex items-center gap-3 rounded-[18px] border border-white/10 bg-card p-3">
+          <div key={b.id} className="mb-2.5 flex items-center gap-3 rounded-[18px] border border-white/10 bg-card p-3 lg:mb-0">
             <div className="flex h-14 w-14 flex-none items-center justify-center rounded-[15px] border border-white/10"
               style={{ background: `linear-gradient(135deg, ${def.colors[0]}, ${def.colors[1]})` }}>
               {Icon && <Icon size={28} color="#fdf4ff" strokeWidth={1.8} />}
@@ -63,6 +64,7 @@ export default function Businesses({ state, onBuy, busy }: {
           </div>
         );
       })}
+      </div>
     </div>
   );
 }

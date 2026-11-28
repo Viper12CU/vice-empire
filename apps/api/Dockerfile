@@ -19,5 +19,7 @@ COPY --from=build /repo/apps/api/dist ./dist
 COPY --from=build /repo/apps/api/prisma ./prisma
 COPY --from=build /repo/apps/api/package.json ./package.json
 EXPOSE 3000
-# MVP: db push crea/actualiza el esquema al arrancar (pasar a migraciones versionadas en Fase 2)
-CMD ["sh", "-c", "npx prisma db push --skip-generate --schema prisma/schema.prisma && node dist/main.js"]
+# Arranque: aplica las migraciones versionadas pendientes y luego la API.
+# Los cambios de esquema se generan en desarrollo con `prisma migrate dev`
+# y se versionan en prisma/migrations (nunca db push en producción).
+CMD ["sh", "-c", "npx prisma migrate deploy --schema prisma/schema.prisma && node dist/main.js"]

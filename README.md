@@ -25,20 +25,21 @@ vice-empire/
 ## Ejecutar todo con Docker
 
 ```bash
+cp .env.example .env        # define al menos JWT_SECRET y POSTGRES_PASSWORD
 docker compose up --build
 # Web:  http://localhost:8080
 # API:  http://localhost:3000/api
 ```
 
-La API aplica el esquema de Prisma al arrancar (`db push`; en Fase 2 se pasa a migraciones versionadas).
+La API aplica las **migraciones versionadas** de Prisma al arrancar (`prisma migrate deploy`; los cambios de esquema se generan con `prisma migrate dev` y se versionan en `apps/api/prisma/migrations`). La base de datos y Redis no publican puertos: solo se alcanzan dentro de la red de compose (para entrar a mano: `docker compose exec db psql -U vice vice_empire`).
 
 ## Desarrollo sin Docker
 
 ```bash
 npm install
 npm run build:config
-# Base de datos: docker compose up db redis   (o tu PostgreSQL local)
-cp .env.example .env        # ajusta DATABASE_URL
+# Base de datos: tu PostgreSQL local (el de compose ya no publica el puerto 5432)
+cp .env.example .env        # ajusta DATABASE_URL y pon DEV_LOGIN=1 para el login de desarrollo
 npm run dev:api             # NestJS en :3000 (con watch)
 npm run dev:web             # Vite en :5173, proxya /api a :3000
 ```
@@ -64,6 +65,6 @@ Ver `.env.example`. Las sensibles (`JWT_SECRET`, `TELEGRAM_BOT_TOKEN`, `QVAPAY_A
 ## Estado / pendientes conocidos
 
 - Liga global por puntos (los grupos de ~30 llegan con escala).
-- Al arrancar, la API usa `prisma db push` (sin migraciones versionadas todavía).
-- Pendientes de producción: secretos sin valores por defecto seguros, migraciones versionadas de Prisma y no publicar los puertos de BD/Redis en el compose.
+- Al arrancar, la API aplica las migraciones versionadas (`prisma migrate deploy`); nada de `db push` en producción.
+- Los bloqueantes de la auditoría (atomicidad, firma del webhook, secretos, migraciones y puertos del compose) están cerrados; quedan los puntos altos/medios no bloqueantes (validación con DTOs, rate limiting, CORS por lista blanca, rendimiento del frontend).
 - Sin tests automatizados aún.

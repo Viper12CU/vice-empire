@@ -66,16 +66,21 @@ export class StocksService implements OnModuleInit {
     const def = STOCKS.find((s) => s.symbol === symbol);
     if (!def || !(shares > 0)) throw new BadRequestException('Orden inválida');
     const player = await this.players.getOrCreatePlayer(user.id);
-    const row = await this.prisma.stockPrice.findUnique({ where: { symbol } });
-    if (!row) throw new BadRequestException('Sin precio');
-    const unit = row.price * (1 + STOCK_SPREAD / 2);
-    const cost = BigInt(Math.ceil(unit * shares));
-    const ok = await this.economy.spendCash(player.id, cost, `stock-buy:${symbol}`);
-    if (!ok) throw new BadRequestException('Efectivo insuficiente');
-    await this.prisma.shareHolding.upsert({
-      where: { playerId_symbol: { playerId: player.id, symbol } },
-      update: { shares: { increment: shares } },
-      create: { playerId: player.id, symbol, shares },
+    // Precio, cobro y entrega dentro de la misma transacción: si el cobro
+    // falla no hay acciones, y el precio cobrado es el leído en la operación.
+    await this.prisma.$transaction(async (tx) => {
+      await this.economy.lockPlayer(tx, player.id);
+      const row = await tx.stockPrice.findUnique({ where: { symbol } });
+      if (!row) throw new BadRequestException('Sin precio');
+      const unit = row.price * (1 + STOCK_SPREAD / 2);
+      const cost = BigInt(Math.ceil(unit * shares));
+      const ok = await this.economy.spendCash(player.id, cost, `stock-buy:${symbol}`, tx);
+      if (!ok) throw new BadRequestException('Efectivo insuficiente');
+      await tx.shareHolding.upsert({
+        where: { playerId_symbol: { playerId: player.id, symbol } },
+        update: { shares: { increment: shares } },
+        create: { playerId: player.id, symbol, shares },
+      });
     });
     return this.list(user);
   }
@@ -84,19 +89,21 @@ export class StocksService implements OnModuleInit {
     const def = STOCKS.find((s) => s.symbol === symbol);
     if (!def || !(shares > 0)) throw new BadRequestException('Orden inválida');
     const player = await this.players.getOrCreatePlayer(user.id);
-    const holding = await this.prisma.shareHolding.findUnique({
-      where: { playerId_symbol: { playerId: player.id, symbol } },
+    // Decremento condicional (solo si la posición alcanza) y abono en la
+    // misma transacción: ventas concurrentes no sobrevenden la posición.
+    await this.prisma.$transaction(async (tx) => {
+      await this.economy.lockPlayer(tx, player.id);
+      const res = await tx.shareHolding.updateMany({
+        where: { playerId: player.id, symbol, shares: { gte: shares } },
+        data: { shares: { decrement: shares } },
+      });
+      if (res.count === 0) throw new BadRequestException('No tienes tantas acciones');
+      const row = await tx.stockPrice.findUnique({ where: { symbol } });
+      if (!row) throw new BadRequestException('Sin precio');
+      const unit = row.price * (1 - STOCK_SPREAD / 2);
+      const proceeds = BigInt(Math.floor(unit * shares));
+      await this.economy.addCash(player.id, proceeds, `stock-sell:${symbol}`, tx);
     });
-    if (!holding || holding.shares < shares) throw new BadRequestException('No tienes tantas acciones');
-    const row = await this.prisma.stockPrice.findUnique({ where: { symbol } });
-    if (!row) throw new BadRequestException('Sin precio');
-    const unit = row.price * (1 - STOCK_SPREAD / 2);
-    const proceeds = BigInt(Math.floor(unit * shares));
-    await this.prisma.shareHolding.update({
-      where: { playerId_symbol: { playerId: player.id, symbol } },
-      data: { shares: { decrement: shares } },
-    });
-    await this.economy.addCash(player.id, proceeds, `stock-sell:${symbol}`);
     return this.list(user);
   }
 }

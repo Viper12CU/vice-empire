@@ -15,12 +15,24 @@ export class WalletService {
     private readonly economy: EconomyService,
   ) {}
 
-  private async confirmDeposit(depositId: string, playerId: string, cents: number) {
-    await this.prisma.deposit.update({
-      where: { id: depositId },
-      data: { status: 'CONFIRMED', confirmedAt: new Date() },
+  /**
+   * Confirmación idempotente y atómica: el depósito se reclama con un update
+   * condicional (PENDING → CONFIRMED) y el abono va en la misma transacción,
+   * con la clave de idempotencia del ledger `deposit:<id>`. Dos entregas
+   * concurrentes del webhook abonan una sola vez, y un fallo intermedio no
+   * deja el depósito confirmado sin abonar (se revierte todo).
+   * Devuelve true solo si esta llamada fue la que confirmó.
+   */
+  private async confirmDeposit(depositId: string, playerId: string, cents: number): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const claim = await tx.deposit.updateMany({
+        where: { id: depositId, status: 'PENDING' },
+        data: { status: 'CONFIRMED', confirmedAt: new Date() },
+      });
+      if (claim.count === 0) return false;
+      await this.economy.addDeposit(playerId, cents, 'deposit', tx, `deposit:${depositId}`);
+      return true;
     });
-    await this.economy.addDeposit(playerId, cents, 'deposit');
   }
 
   /** Depósito cripto: crea la intención. En desarrollo se autoconfirma (sin dinero real). */
@@ -85,9 +97,11 @@ export class WalletService {
   async qvapayWebhook(body: { remote_id?: string; status?: string }) {
     if (!body?.remote_id) return { ok: false };
     const dep = await this.prisma.deposit.findUnique({ where: { id: body.remote_id } });
-    if (!dep || dep.status === 'CONFIRMED') return { ok: true };
+    if (!dep) return { ok: true };
     const paid = ['paid', 'completed', 'success', 'confirmed'].includes((body.status ?? '').toLowerCase());
     if (!paid) return { ok: true };
+    // La idempotencia vive en confirmDeposit (reclamo condicional + abono
+    // en la misma transacción): un webhook repetido o concurrente no abona dos veces.
     await this.confirmDeposit(dep.id, dep.playerId, dep.amountCents);
     return { ok: true };
   }
@@ -97,10 +111,16 @@ export class WalletService {
     const def = PLANS.find((p) => p.id === planId);
     if (!def || def.priceUsd <= 0) throw new BadRequestException('Plan no comprable');
     const player = await this.players.getOrCreatePlayer(user.id);
-    if (player.plan === planId) throw new BadRequestException('Ya tienes este plan');
-    const ok = await this.economy.spendDeposit(player.id, def.priceUsd * 100, `plan:${planId}`);
-    if (!ok) throw new BadRequestException('Saldo de depósitos insuficiente');
-    await this.prisma.player.update({ where: { id: player.id }, data: { plan: planId } });
+    // Cobro y aplicación del plan en la misma transacción: nunca queda un
+    // plan pagado y no aplicado (ni aplicado sin pagar) por un fallo intermedio.
+    await this.prisma.$transaction(async (tx) => {
+      await this.economy.lockPlayer(tx, player.id);
+      const fresh = await tx.player.findUniqueOrThrow({ where: { id: player.id } });
+      if (fresh.plan === planId) throw new BadRequestException('Ya tienes este plan');
+      const ok = await this.economy.spendDeposit(player.id, def.priceUsd * 100, `plan:${planId}`, tx);
+      if (!ok) throw new BadRequestException('Saldo de depósitos insuficiente');
+      await tx.player.update({ where: { id: player.id }, data: { plan: planId } });
+    });
     return this.players.state(user.id);
   }
 
@@ -111,10 +131,15 @@ export class WalletService {
     const min = rail === 'QVAPAY' ? WITHDRAW_MIN_QVAPAY : planDef(player.plan).withdrawMinCrypto;
     if (amountUsd < min) throw new BadRequestException(`El mínimo por ${rail} es $${min}`);
     const milli = Math.round(amountUsd * 1000);
-    const ok = await this.economy.spendEarned(player.id, milli, `withdraw:${rail}`);
-    if (!ok) throw new BadRequestException('Saldo retirable insuficiente');
-    const w = await this.prisma.withdrawal.create({
-      data: { playerId: player.id, rail, amountCents: Math.round(amountUsd * 100), destination: destination.trim(), status: 'REQUESTED' },
+    // Débito y solicitud en la misma transacción: si la solicitud no se crea,
+    // el saldo no se descuenta (antes el jugador podía perder el saldo sin
+    // dejar solicitud registrada).
+    const w = await this.prisma.$transaction(async (tx) => {
+      const ok = await this.economy.spendEarned(player.id, milli, `withdraw:${rail}`, tx);
+      if (!ok) throw new BadRequestException('Saldo retirable insuficiente');
+      return tx.withdrawal.create({
+        data: { playerId: player.id, rail, amountCents: Math.round(amountUsd * 100), destination: destination.trim(), status: 'REQUESTED' },
+      });
     });
     return { withdrawal: w, state: await this.players.state(user.id) };
   }

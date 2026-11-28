@@ -37,10 +37,17 @@ export class AuthService {
   }
 
   async upsertTelegramUser(tg: TelegramUser, startParam?: string): Promise<User> {
-    const user = await this.prisma.user.upsert({
+    // El upsert de Prisma no es inmune a carreras: dos primeros logins
+    // simultáneos del mismo usuario pueden chocar con el @unique (P2002).
+    // Al reintentar, la fila ya existe y se resuelve por la vía de update.
+    const data = {
       where: { telegramId: BigInt(tg.id) },
       update: { username: tg.username, firstName: tg.first_name },
       create: { telegramId: BigInt(tg.id), username: tg.username, firstName: tg.first_name },
+    };
+    const user = await this.prisma.user.upsert(data).catch(async (e: unknown) => {
+      if ((e as { code?: string })?.code === 'P2002') return this.prisma.user.upsert(data);
+      throw e;
     });
     const player = await this.players.getOrCreatePlayer(user.id);
     // Referido: start_param = ref_<playerIdDelReferente>

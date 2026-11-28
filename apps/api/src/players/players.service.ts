@@ -13,16 +13,26 @@ export class PlayersService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getOrCreatePlayer(userId: string): Promise<Player> {
-    const existing = await this.prisma.player.findUnique({ where: { userId } });
-    if (existing) return existing;
-    const player = await this.prisma.player.create({
-      data: { userId, cash: BigInt(NEW_PLAYER.cash) },
-    });
+    // Upsert con el negocio inicial anidado (una sola operación, sin jugador
+    // a medias). El upsert de Prisma puede chocar con el @unique (P2002) si
+    // dos primeras peticiones del mismo usuario llegan a la vez: se reintenta
+    // una vez y la fila ya existe.
     const start = BUSINESSES.find((b) => b.id === NEW_PLAYER.startingBusinessId)!;
-    await this.prisma.businessOwnership.create({
-      data: { playerId: player.id, businessId: start.id, owned: 1, invested: BigInt(start.baseCost) },
+    const data = {
+      where: { userId },
+      update: {},
+      create: {
+        userId,
+        cash: BigInt(NEW_PLAYER.cash),
+        businesses: {
+          create: { businessId: start.id, owned: 1, invested: BigInt(start.baseCost) },
+        },
+      },
+    };
+    return this.prisma.player.upsert(data).catch(async (e: unknown) => {
+      if ((e as { code?: string })?.code === 'P2002') return this.prisma.player.upsert(data);
+      throw e;
     });
-    return player;
   }
 
   /** Reinicia contadores si cambió el día (UTC). */
@@ -30,13 +40,16 @@ export class PlayersService {
     const now = new Date();
     const sameDay = player.countersDay.toISOString().slice(0, 10) === now.toISOString().slice(0, 10);
     if (sameDay) return player;
-    return this.prisma.player.update({
-      where: { id: player.id },
+    // Compare-and-swap sobre countersDay: solo la primera petición que llega
+    // tras el cambio de día reinicia; las demás re-leen el jugador ya reiniciado.
+    await this.prisma.player.updateMany({
+      where: { id: player.id, countersDay: player.countersDay },
       data: {
         countersDay: now, earnedTodayMilli: 0, collectsToday: 0, buysToday: 0,
         puzzleToday: false, missionsClaimed: [], adsToday: 0,
       },
     });
+    return this.prisma.player.findUniqueOrThrow({ where: { id: player.id } });
   }
 
   private async ownershipMaps(playerId: string) {
@@ -78,18 +91,23 @@ export class PlayersService {
     const elapsed = (now.getTime() - player.lastSettleAt.getTime()) / 1000;
     if (elapsed < 1) return player;
     const rate = await this.incomePerSec(player);
-    if (rate <= 0) {
-      return this.prisma.player.update({ where: { id: player.id }, data: { lastSettleAt: now } });
-    }
     const capSec = planDef(player.plan).offlineCapH * 3600;
     const effective = elapsed <= ONLINE_FULL_RATE_SEC
       ? elapsed
       : Math.min(elapsed, capSec) * 0.5;
-    const gained = BigInt(Math.floor(rate * effective));
-    return this.prisma.player.update({
-      where: { id: player.id },
+    const gained = rate > 0 ? BigInt(Math.floor(rate * effective)) : 0n;
+    // Compare-and-swap sobre lastSettleAt: el intervalo se devenga una sola
+    // vez aunque varias peticiones lo intenten a la vez (el polling de
+    // estado convive con cualquier acción). Quien pierde la carrera re-lee
+    // el jugador ya devengado y no suma nada.
+    const res = await this.prisma.player.updateMany({
+      where: { id: player.id, lastSettleAt: player.lastSettleAt },
       data: { lastSettleAt: now, ...(gained > 0n ? { pendingCash: { increment: gained } } : {}) },
     });
+    if (res.count === 0) {
+      return this.prisma.player.findUniqueOrThrow({ where: { id: player.id } });
+    }
+    return { ...player, lastSettleAt: now, pendingCash: player.pendingCash + gained };
   }
 
   /** Estado completo del jugador para el frontend. Llama siempre tras settle+rollDay. */

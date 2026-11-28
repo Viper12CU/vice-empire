@@ -42,13 +42,21 @@ export class MissionsService {
     if (!def) throw new BadRequestException('Misión no encontrada');
     let p = await this.players.getOrCreatePlayer(user.id);
     p = await this.players.rollDay(p);
-    if (p.missionsClaimed.includes(key)) throw new BadRequestException('Ya cobrada');
-    if (this.progressOf(key, p) < def.goal) throw new BadRequestException('Aún no completada');
-    await this.economy.addCash(p.id, BigInt(def.cashReward), `mission:${key}`);
-    const earnedAdded = await this.economy.addEarned(p.id, def.earnMilli, `mission:${key}`);
-    await this.prisma.player.update({
-      where: { id: p.id },
-      data: { missionsClaimed: { push: key }, seasonPts: { increment: 10 } },
+    // Reclamo atómico: con la fila bloqueada se comprueba «ya cobrada», se
+    // paga y se marca dentro de la misma transacción. Dos claims paralelos
+    // de la misma misión pagan una sola vez.
+    const earnedAdded = await this.prisma.$transaction(async (tx) => {
+      await this.economy.lockPlayer(tx, p.id);
+      const fresh = await tx.player.findUniqueOrThrow({ where: { id: p.id } });
+      if (fresh.missionsClaimed.includes(key)) throw new BadRequestException('Ya cobrada');
+      if (this.progressOf(key, fresh) < def.goal) throw new BadRequestException('Aún no completada');
+      await this.economy.addCash(p.id, BigInt(def.cashReward), `mission:${key}`, tx);
+      const added = await this.economy.addEarned(p.id, def.earnMilli, `mission:${key}`, tx);
+      await tx.player.update({
+        where: { id: p.id },
+        data: { missionsClaimed: { push: key }, seasonPts: { increment: 10 } },
+      });
+      return added;
     });
     return { earnedAdded, state: await this.players.state(user.id), missions: await this.list(user) };
   }
@@ -65,11 +73,23 @@ export class MissionsService {
   async puzzle(user: User, choice: number) {
     let p = await this.players.getOrCreatePlayer(user.id);
     p = await this.players.rollDay(p);
-    if (p.puzzleToday) throw new BadRequestException('Puzzle de hoy ya resuelto');
-    if (choice !== this.todaysAnswer()) return { correct: false };
-    await this.prisma.player.update({ where: { id: p.id }, data: { puzzleToday: true, seasonPts: { increment: 15 } } });
-    await this.economy.addCash(p.id, BigInt(PUZZLE.cashReward), 'puzzle');
-    const earnedAdded = await this.economy.addEarned(p.id, PUZZLE.earnMilli, 'puzzle');
+    if (choice !== this.todaysAnswer()) {
+      // Se comprueba la marca antes de responder «incorrecto» solo para
+      // mantener el mensaje de ya resuelto; el pago va por la vía atómica.
+      const fresh = await this.prisma.player.findUnique({ where: { id: p.id }, select: { puzzleToday: true } });
+      if (fresh?.puzzleToday) throw new BadRequestException('Puzzle de hoy ya resuelto');
+      return { correct: false };
+    }
+    // Marcado y pago en la misma transacción con la fila bloqueada: dos
+    // aciertos simultáneos cobran una sola vez.
+    const earnedAdded = await this.prisma.$transaction(async (tx) => {
+      await this.economy.lockPlayer(tx, p.id);
+      const fresh = await tx.player.findUniqueOrThrow({ where: { id: p.id } });
+      if (fresh.puzzleToday) throw new BadRequestException('Puzzle de hoy ya resuelto');
+      await tx.player.update({ where: { id: p.id }, data: { puzzleToday: true, seasonPts: { increment: 15 } } });
+      await this.economy.addCash(p.id, BigInt(PUZZLE.cashReward), 'puzzle', tx);
+      return this.economy.addEarned(p.id, PUZZLE.earnMilli, 'puzzle', tx);
+    });
     return { correct: true, earnedAdded, state: await this.players.state(user.id), missions: await this.list(user) };
   }
 }

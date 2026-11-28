@@ -25,7 +25,7 @@ vice-empire/
 ## Ejecutar todo con Docker
 
 ```bash
-cp .env.example .env        # define al menos JWT_SECRET y POSTGRES_PASSWORD
+cp .env.example .env        # rellena las variables (guía completa más abajo)
 docker compose up --build
 # Web:  http://localhost:8080
 # API:  http://localhost:3000/api
@@ -49,9 +49,58 @@ npm run dev:web             # Vite en :5173, proxya /api a :3000
 - **En Telegram:** el frontend envía el `initData` de `Telegram.WebApp` a `POST /api/auth/telegram`; la API lo valida con HMAC-SHA256 contra `TELEGRAM_BOT_TOKEN` y emite un JWT.
 - **En el navegador (desarrollo):** con la API arrancada con `DEV_LOGIN=1`, aparece el botón «Entrar (modo desarrollo)» (`POST /api/auth/dev`). Sin esa flag explícita el endpoint está desactivado siempre, aunque falte el token de Telegram. Y sin `JWT_SECRET` la API no arranca en producción (en desarrollo genera uno efímero por arranque).
 
-## Variables de entorno
+## Configuración del compose (variables de entorno)
 
-Ver `.env.example`. Las sensibles (`JWT_SECRET`, `TELEGRAM_BOT_TOKEN`, `QVAPAY_APP_ID/SECRET`) van por entorno, nunca al repo.
+El compose no trae **ninguna contraseña escrita**: las lee de un archivo `.env` que vive junto al `docker-compose.yml`. Sin ese archivo, el arranque se detiene a propósito.
+
+### Paso 1: crea tu `.env`
+
+```bash
+cp .env.example .env
+```
+
+Y rellena las variables según esta tabla:
+
+| Variable | ¿Obligatoria? | Para qué sirve y cómo se obtiene |
+|---|---|---|
+| `JWT_SECRET` | **Sí** | Firma las sesiones de los jugadores. Sin él, el compose se niega a arrancar y la API en producción tampoco. Genera uno largo y aleatorio: `openssl rand -hex 32`. Si lo cambias, todas las sesiones abiertas se invalidan. |
+| `POSTGRES_PASSWORD` | **Sí** | Contraseña de la base de datos. La API la reutiliza automáticamente en su `DATABASE_URL`, así que solo se escribe aquí. Pon una contraseña fuerte (letras, números y símbolos sin espacios). |
+| `TELEGRAM_BOT_TOKEN` | Para jugar desde Telegram | Token del bot, se crea hablando con [@BotFather](https://t.me/BotFather). Sin él, el login de Telegram no funciona (la web sí abre, pero nadie puede entrar salvo con `DEV_LOGIN`). |
+| `DEV_LOGIN` | Solo en local | Con `DEV_LOGIN=1` la API acepta el login de desarrollo (`POST /api/auth/dev`), que impersona a cualquier jugador sin Telegram: es el modo de probar en el navegador. **Nunca lo pongas en un servidor real.** |
+| `QVAPAY_APP_ID` | Para cobrar con QvaPay | ID de tu App en QvaPay (panel → Mis Aplicaciones). |
+| `QVAPAY_APP_SECRET` | Para cobrar con QvaPay | Secreto de esa App (se muestra una sola vez al crearla). Con él la API crea las facturas y **verifica la firma de los webhooks** de pago. Sin credenciales, en producción los depósitos por QvaPay se rechazan; en desarrollo se autoconfirman para poder probar. |
+| `TON_DEPOSIT_ADDRESS` | Para depósitos cripto | Dirección TON **del operador** a la que los jugadores envían sus depósitos. Si queda vacía se usa una dirección de demostración y los depósitos no deben tratarse como reales. |
+
+`DATABASE_URL`, `REDIS_URL` y `PORT` **no** van en el `.env` cuando se usa compose: el propio compose los fija apuntando a la red interna (`db:5432`, `redis:6379`).
+
+### Ejemplo completo de `.env` (valores de ejemplo, cámbialos todos)
+
+```dotenv
+JWT_SECRET=9f2c1ab4e7d340f5a1c2b3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718
+POSTGRES_PASSWORD=UnaClaveFuerte!2026
+TELEGRAM_BOT_TOKEN=123456789:AAExxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+DEV_LOGIN=
+QVAPAY_APP_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+QVAPAY_APP_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+TON_DEPOSIT_ADDRESS=UQxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```
+
+Para una **prueba local rápida** basta con rellenar `JWT_SECRET` y `POSTGRES_PASSWORD` y poner `DEV_LOGIN=1` (sin token de Telegram ni QvaPay): entras desde el navegador con el botón de desarrollo y los depósitos se autoconfirman.
+
+### Paso 2: arranca
+
+```bash
+docker compose up --build
+```
+
+Al arrancar, la API aplica las migraciones pendientes y luego escucha. Si algo falta, compose se detiene con un mensaje que nombra la variable (`Define JWT_SECRET en un archivo .env…`): es el comportamiento buscado, no un error del proyecto.
+
+### Problemas frecuentes
+
+- **Cambiaste `POSTGRES_PASSWORD` y la API ya no conecta:** Postgres solo aplica la contraseña al crear el volumen la primera vez. O la cambias dentro de la BD (`docker compose exec db psql -U vice -c "ALTER USER vice PASSWORD 'la-nueva'"`) o recreas el volumen con `docker compose down -v` (**borra todos los datos**) y vuelves a arrancar.
+- **La API sale con «JWT_SECRET no está definido»** al correrla sin compose con `NODE_ENV=production`: es el fail-fast de seguridad; define la variable en el entorno.
+- **Puerto 8080 o 3000 ocupado:** cambia solo el número de la izquierda en el mapeo de puertos del servicio (`web` o `api`) en `docker-compose.yml`.
+- **El `.env` nunca se sube al repo:** está en `.gitignore`. No lo fuerces: contiene las llaves de las sesiones y de los pagos.
 
 ## Reglas de economía implementadas
 

@@ -31,8 +31,12 @@ services:
     environment:
       DATABASE_URL: postgresql://vice:vicepass@db:5432/vice_empire?schema=public
       REDIS_URL: redis://redis:6379
-      JWT_SECRET: ${JWT_SECRET:-dev-secret-cambiar}
+      # Sin valor por defecto a propósito: define JWT_SECRET en un .env junto
+      # al compose o el arranque falla (en producción la API tampoco arranca sin él).
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en un archivo .env junto al docker-compose.yml}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      # Login de desarrollo (/auth/dev): solo para probar en local. Déjalo vacío en producción.
+      DEV_LOGIN: ${DEV_LOGIN:-}
       QVAPAY_APP_ID: ${QVAPAY_APP_ID:-}
       QVAPAY_APP_SECRET: ${QVAPAY_APP_SECRET:-}
       TON_DEPOSIT_ADDRESS: ${TON_DEPOSIT_ADDRESS:-}

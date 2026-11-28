@@ -46,7 +46,7 @@ npm run dev:web             # Vite en :5173, proxya /api a :3000
 ## Login
 
 - **En Telegram:** el frontend envía el `initData` de `Telegram.WebApp` a `POST /api/auth/telegram`; la API lo valida con HMAC-SHA256 contra `TELEGRAM_BOT_TOKEN` y emite un JWT.
-- **En el navegador (desarrollo):** si el servidor **no** tiene `TELEGRAM_BOT_TOKEN`, aparece el botón «Entrar (modo desarrollo)» (`POST /api/auth/dev`). Con token configurado, ese endpoint se desactiva.
+- **En el navegador (desarrollo):** con la API arrancada con `DEV_LOGIN=1`, aparece el botón «Entrar (modo desarrollo)» (`POST /api/auth/dev`). Sin esa flag explícita el endpoint está desactivado siempre, aunque falte el token de Telegram. Y sin `JWT_SECRET` la API no arranca en producción (en desarrollo genera uno efímero por arranque).
 
 ## Variables de entorno
 

@@ -1,6 +1,7 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import * as jwt from 'jsonwebtoken';
 import { PrismaService } from '../prisma/prisma.service';
+import { jwtSecret } from '../config/env';
 
 /**
  * Guard global de autenticación. Verifica el JWT directamente (sin depender
@@ -15,8 +16,7 @@ export class JwtGuard implements CanActivate {
     const header: string | undefined = req.headers['authorization'];
     if (!header?.startsWith('Bearer ')) throw new UnauthorizedException('Falta el token');
     try {
-      const secret = process.env.JWT_SECRET || 'dev-secret-cambiar';
-      const payload = jwt.verify(header.slice(7), secret) as { sub: string };
+      const payload = jwt.verify(header.slice(7), jwtSecret()) as { sub: string };
       const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
       if (!user) throw new UnauthorizedException('Usuario no encontrado');
       req.user = user;

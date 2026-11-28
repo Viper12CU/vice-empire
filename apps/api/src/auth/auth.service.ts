@@ -3,6 +3,7 @@ import { createHmac } from 'crypto';
 import * as jwt from 'jsonwebtoken';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlayersService } from '../players/players.service';
+import { jwtSecret } from '../config/env';
 import type { User } from '@prisma/client';
 
 interface TelegramUser { id: number; username?: string; first_name?: string }
@@ -13,10 +14,6 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly players: PlayersService,
   ) {}
-
-  private get jwtSecret(): string {
-    return process.env.JWT_SECRET || 'dev-secret-cambiar';
-  }
 
   /** Valida el initData de Telegram WebApp (HMAC-SHA256, clave "WebAppData"). */
   validateInitData(initData: string, botToken: string): TelegramUser {
@@ -68,10 +65,10 @@ export class AuthService {
   }
 
   issueToken(user: User): string {
-    return jwt.sign({ sub: user.id, tg: user.telegramId.toString() }, this.jwtSecret, { expiresIn: '30d' });
+    return jwt.sign({ sub: user.id, tg: user.telegramId.toString() }, jwtSecret(), { expiresIn: '30d' });
   }
 
   verifyToken(token: string): { sub: string } {
-    return jwt.verify(token, this.jwtSecret) as { sub: string };
+    return jwt.verify(token, jwtSecret()) as { sub: string };
   }
 }

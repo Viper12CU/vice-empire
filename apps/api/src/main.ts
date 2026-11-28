@@ -2,7 +2,9 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // rawBody: el webhook de QvaPay se verifica con HMAC sobre los bytes
+  // exactos recibidos; un JSON re-serializado no produciría la misma firma.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   app.setGlobalPrefix('api');
   app.enableCors();
   const port = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;

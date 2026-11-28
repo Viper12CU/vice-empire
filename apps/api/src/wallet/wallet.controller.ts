@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Post, Req, UseGuards } from '@nestjs/common';
 import { WalletService } from './wallet.service';
 import { JwtGuard } from '../auth/jwt.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -20,10 +20,15 @@ export class WalletController {
     return this.wallet.depositQvapay(user, b.amountUsd);
   }
 
-  /** Sin guard a propósito: lo llama QvaPay. Ver la nota de firma en el servicio. */
+  /** Sin guard a propósito: lo llama QvaPay. La autenticación es la firma HMAC del cuerpo crudo, verificada en el servicio. */
   @Post('qvapay/webhook')
-  webhook(@Body() body: { remote_id?: string; status?: string }) {
-    return this.wallet.qvapayWebhook(body);
+  webhook(
+    @Body() body: { remote_id?: string; status?: string },
+    @Req() req: { rawBody?: Buffer },
+    @Headers('x-qvapay-signature') signature?: string,
+    @Headers('x-qvapay-timestamp') timestamp?: string,
+  ) {
+    return this.wallet.qvapayWebhook(body, req.rawBody, signature, timestamp);
   }
 
   @UseGuards(JwtGuard)

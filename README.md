@@ -56,7 +56,7 @@ Ver `.env.example`. Las sensibles (`JWT_SECRET`, `TELEGRAM_BOT_TOKEN`, `QVAPAY_A
 
 - Dos saldos sin conversión: **efectivo** (juego, nunca retirable) y **saldo retirable** (milli = $0.001), que solo nace de acciones con tope: puzzle $0.005, misiones $0.003 c/u, anuncio $0.001 (máx. 5/día) — y un **tope global de $0.020/día** aplicado en el servidor (`EconomyService.addEarned`).
 - Los planes VIP se compran con el **saldo de depósitos** y nunca suben la ganancia en USDT.
-- Depósitos: cripto (intención + dirección TON; en desarrollo se autoconfirma) y **QvaPay** (`create_invoice`; la confirmación real llega por el **webhook**, idempotente). Antes de producción: verificar la firma HMAC del webhook según la documentación oficial de QvaPay.
+- Depósitos: cripto (intención + dirección TON; en desarrollo se autoconfirma) y **QvaPay** (`create_invoice`; la confirmación real llega por el **webhook**, idempotente). El webhook verifica la firma HMAC-SHA256 de QvaPay (`x-qvapay-signature` sobre el cuerpo crudo, con `x-qvapay-timestamp` en ventana de ±300 s) contra `QVAPAY_APP_SECRET`; sin secreto configurado, en producción se rechaza.
 - Retiros: quedan `REQUESTED` (el pago lo firma el operador en el lote semanal). Mínimos: cripto según plan ($5/$3/$1), QvaPay $1.
 - La bolsa es ficticia: precios en servidor (paseo aleatorio) con **spread del 2 %**; sus ganancias son efectivo del juego, jamás saldo retirable.
 - Todo movimiento de saldo pasa por el **ledger** (`LedgerEntry`) en la misma transacción que el cambio de saldo.
@@ -65,5 +65,5 @@ Ver `.env.example`. Las sensibles (`JWT_SECRET`, `TELEGRAM_BOT_TOKEN`, `QVAPAY_A
 
 - Liga global por puntos (los grupos de ~30 llegan con escala).
 - Al arrancar, la API usa `prisma db push` (sin migraciones versionadas todavía).
-- El webhook de QvaPay no verifica firma todavía (marcado en el código).
+- Pendientes de producción: secretos sin valores por defecto seguros, migraciones versionadas de Prisma y no publicar los puertos de BD/Redis en el compose.
 - Sin tests automatizados aún.

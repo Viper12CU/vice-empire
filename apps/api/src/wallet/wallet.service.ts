@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { createHmac, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlayersService } from '../players/players.service';
 import { EconomyService } from '../economy/economy.service';
@@ -90,11 +91,44 @@ export class WalletService {
   }
 
   /**
-   * Webhook de QvaPay. TODO producción: verificar la firma HMAC del payload
-   * contra QVAPAY_APP_SECRET según la documentación oficial antes de acreditar.
-   * La acreditación es idempotente: un depósito CONFIRMED no se acredita dos veces.
+   * Verifica la firma del webhook según la documentación oficial de QvaPay:
+   * cabecera `x-qvapay-signature` = `sha256=<hex>` con el HMAC-SHA256 del
+   * cuerpo crudo usando el app-secret como llave, comparado en tiempo
+   * constante; y `x-qvapay-timestamp` dentro de una ventana de ±300 s
+   * contra replays. Sin app-secret configurado no hay forma de autenticar
+   * el aviso: en producción se rechaza (fail-closed) y en desarrollo se
+   * acepta para poder probar el flujo.
    */
-  async qvapayWebhook(body: { remote_id?: string; status?: string }) {
+  private verifyQvapaySignature(rawBody: Buffer | undefined, signature?: string, timestamp?: string) {
+    const secret = process.env.QVAPAY_APP_SECRET;
+    if (!secret) {
+      if (isProd()) throw new UnauthorizedException('QvaPay no configurado: webhook rechazado');
+      return;
+    }
+    if (!rawBody || !signature || !timestamp) {
+      throw new UnauthorizedException('Webhook de QvaPay sin firma');
+    }
+    const ts = Number(timestamp);
+    if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > 300) {
+      throw new UnauthorizedException('Webhook de QvaPay fuera de la ventana de tiempo');
+    }
+    const expected = createHmac('sha256', secret).update(rawBody).digest('hex');
+    const received = signature.replace(/^sha256=/, '').toLowerCase();
+    const a = Buffer.from(expected, 'utf8');
+    const b = Buffer.from(received, 'utf8');
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      throw new UnauthorizedException('Firma del webhook de QvaPay inválida');
+    }
+  }
+
+  /**
+   * Webhook de QvaPay: la única fuente de verdad de un pago. Se acredita el
+   * importe guardado en la intención de depósito, nunca el que diga el body.
+   * La acreditación es idempotente (confirmDeposit): un depósito CONFIRMED
+   * no se acredita dos veces.
+   */
+  async qvapayWebhook(body: { remote_id?: string; status?: string }, rawBody?: Buffer, signature?: string, timestamp?: string) {
+    this.verifyQvapaySignature(rawBody, signature, timestamp);
     if (!body?.remote_id) return { ok: false };
     const dep = await this.prisma.deposit.findUnique({ where: { id: body.remote_id } });
     if (!dep) return { ok: true };
